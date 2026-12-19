@@ -1,21 +1,90 @@
-"""Interpreter for MiniLang (Task 4) - TO BE WRITTEN.
+"""Interpreter for MiniLang (Task 4).
 
-scope is 'static' or 'dynamic'. Raise RuntimeErrorML(message) for run-time
-errors such as division by zero.
-
-Integer division rounds toward zero, so (0 - 7) / 2 is -3. Python's // rounds
-down (-7 // 2 is -4), so do not use it directly for negative operands.
-A negative exponent in ^ is a run-time error.
+Supports both 'static' and 'dynamic' scoping.
+Integer division rounds toward zero; negative exponent and division by zero
+raise RuntimeErrorML.
 """
-from .ast_nodes import Node
-from .errors import RuntimeErrorML  # noqa: F401  (you will need it)
+from dataclasses import dataclass
+
+from .ast_nodes import (
+    BinOp, Bool, Call, FunDef, If, Let, Neg, Node, Not, Num, Var,
+)
+from .errors import RuntimeErrorML
+
+
+@dataclass
+class Closure:
+    param: str
+    body: Node
+    env: dict
+
+
+def _div_toward_zero(a: int, b: int) -> int:
+    if b == 0:
+        raise RuntimeErrorML("division by zero")
+    sign = -1 if (a < 0) ^ (b < 0) else 1
+    return sign * (abs(a) // abs(b))
 
 
 def evaluate(node: Node, env: dict, scope: str):
-    # TODO: one case per node type. Under static scoping a function value
-    # must remember its defining environment (a closure); under dynamic
-    # scoping the body is evaluated in the environment at the call.
-    raise NotImplementedError("interpreter not implemented yet")
+    if isinstance(node, Num):
+        return node.value
+    if isinstance(node, Bool):
+        return node.value
+    if isinstance(node, Var):
+        if node.name not in env:
+            raise RuntimeErrorML(f"undeclared variable '{node.name}'")
+        return env[node.name]
+    if isinstance(node, Neg):
+        return -evaluate(node.expr, env, scope)
+    if isinstance(node, Not):
+        return not evaluate(node.expr, env, scope)
+    if isinstance(node, BinOp):
+        lv = evaluate(node.left, env, scope)
+        rv = evaluate(node.right, env, scope)
+        if node.op == "+":
+            return lv + rv
+        if node.op == "-":
+            return lv - rv
+        if node.op == "*":
+            return lv * rv
+        if node.op == "/":
+            return _div_toward_zero(lv, rv)
+        if node.op == "^":
+            if rv < 0:
+                raise RuntimeErrorML("negative exponent")
+            return lv ** rv
+        if node.op == "<":
+            return lv < rv
+        if node.op == "<=":
+            return lv <= rv
+        if node.op == "==":
+            return lv == rv
+        if node.op == "!=":
+            return lv != rv
+        if node.op == "and":
+            return lv and rv
+        if node.op == "or":
+            return lv or rv
+        raise RuntimeErrorML(f"unknown operator '{node.op}'")
+    if isinstance(node, Let):
+        val = evaluate(node.value, env, scope)
+        return evaluate(node.body, {**env, node.name: val}, scope)
+    if isinstance(node, If):
+        cond = evaluate(node.cond, env, scope)
+        branch = node.then_branch if cond else node.else_branch
+        return evaluate(branch, env, scope)
+    if isinstance(node, FunDef):
+        closure = Closure(node.param, node.body, env)
+        return evaluate(node.rest, {**env, node.name: closure}, scope)
+    if isinstance(node, Call):
+        if node.name not in env:
+            raise RuntimeErrorML(f"undeclared function '{node.name}'")
+        fn = env[node.name]
+        arg_val = evaluate(node.arg, env, scope)
+        base_env = fn.env if scope == "static" else env
+        return evaluate(fn.body, {**base_env, fn.param: arg_val}, scope)
+    raise RuntimeErrorML(f"unknown AST node: {type(node).__name__}")
 
 
 def format_value(value) -> str:
