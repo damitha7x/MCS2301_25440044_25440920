@@ -28,8 +28,14 @@ def main(argv: list[str]) -> int:
     if scope not in ("static", "dynamic"):
         print(USAGE)
         return 2
-    with open(path, encoding="utf-8") as f:
-        source = f.read()
+    try:
+        with open(path, encoding="utf-8") as f:
+            source = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"cannot read {path}: {e}", file=sys.stderr)
+        return 2
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)   # allow very large integer results
     try:
         tree = parse(source)
         if command == "ast":
@@ -42,6 +48,9 @@ def main(argv: list[str]) -> int:
             print(format_value(evaluate(tree, {}, scope)))
     except MiniLangError as e:
         print(e)
+        return 1
+    except RecursionError:
+        print("RUNTIME ERROR: recursion too deep")
         return 1
     except NotImplementedError as e:
         print(f"NOT IMPLEMENTED: {e}")
