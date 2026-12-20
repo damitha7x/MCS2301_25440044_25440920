@@ -1,4 +1,202 @@
-=== tests\public\01_arithmetic.ml
+=== tests/mine/01_power_unary.ml
+# Right-associative ^ and unary minus
+# expect ast: (- (neg (^ 2 (^ 3 2))) (neg 1))
+# expect check: OK
+# expect static: -511
+# expect dynamic: -511
+-2 ^ 3 ^ 2 - -1
+
+$ python3 minilang.py ast tests/mine/01_power_unary.ml
+(- (neg (^ 2 (^ 3 2))) (neg 1))
+[PASS] expected: (- (neg (^ 2 (^ 3 2))) (neg 1))
+
+$ python3 minilang.py check tests/mine/01_power_unary.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/01_power_unary.ml --scope=static
+-511
+[PASS] expected: -511
+
+$ python3 minilang.py run tests/mine/01_power_unary.ml --scope=dynamic
+-511
+[PASS] expected: -511
+
+=== tests/mine/02_comparisons.ml
+# <= on integers, != on integers and booleans
+# expect ast: (and (<= 3 3) (!= (!= 4 5) false))
+# expect check: OK
+# expect static: true
+# expect dynamic: true
+3 <= 3 and (4 != 5) != false
+
+$ python3 minilang.py ast tests/mine/02_comparisons.ml
+(and (<= 3 3) (!= (!= 4 5) false))
+[PASS] expected: (and (<= 3 3) (!= (!= 4 5) false))
+
+$ python3 minilang.py check tests/mine/02_comparisons.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/02_comparisons.ml --scope=static
+true
+[PASS] expected: true
+
+$ python3 minilang.py run tests/mine/02_comparisons.ml --scope=dynamic
+true
+[PASS] expected: true
+
+=== tests/mine/03_div_toward_zero.ml
+# Integer division rounds toward zero
+# expect ast: (/ (neg 7) 2)
+# expect check: OK
+# expect static: -3
+# expect dynamic: -3
+-7 / 2
+
+$ python3 minilang.py ast tests/mine/03_div_toward_zero.ml
+(/ (neg 7) 2)
+[PASS] expected: (/ (neg 7) 2)
+
+$ python3 minilang.py check tests/mine/03_div_toward_zero.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/03_div_toward_zero.ml --scope=static
+-3
+[PASS] expected: -3
+
+$ python3 minilang.py run tests/mine/03_div_toward_zero.ml --scope=dynamic
+-3
+[PASS] expected: -3
+
+=== tests/mine/04_div_by_zero.ml
+# Division by zero
+# expect check: OK
+# expect static: RUNTIME ERROR: division by zero
+# expect dynamic: RUNTIME ERROR: division by zero
+1 / 0
+
+$ python3 minilang.py check tests/mine/04_div_by_zero.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/04_div_by_zero.ml --scope=static
+RUNTIME ERROR: division by zero
+[PASS] expected: RUNTIME ERROR: division by zero
+
+$ python3 minilang.py run tests/mine/04_div_by_zero.ml --scope=dynamic
+RUNTIME ERROR: division by zero
+[PASS] expected: RUNTIME ERROR: division by zero
+
+=== tests/mine/05_negative_exponent.ml
+# Negative exponent
+# expect check: OK
+# expect static: RUNTIME ERROR: negative exponent
+# expect dynamic: RUNTIME ERROR: negative exponent
+2 ^ (-1)
+
+$ python3 minilang.py check tests/mine/05_negative_exponent.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/05_negative_exponent.ml --scope=static
+RUNTIME ERROR: negative exponent
+[PASS] expected: RUNTIME ERROR: negative exponent
+
+$ python3 minilang.py run tests/mine/05_negative_exponent.ml --scope=dynamic
+RUNTIME ERROR: negative exponent
+[PASS] expected: RUNTIME ERROR: negative exponent
+
+=== tests/mine/06_neg_bool.ml
+# Unary minus needs an int
+# expect ast: (neg true)
+# expect check: TYPE ERROR
+-true
+
+$ python3 minilang.py ast tests/mine/06_neg_bool.ml
+(neg true)
+[PASS] expected: (neg true)
+
+$ python3 minilang.py check tests/mine/06_neg_bool.ml
+TYPE ERROR: unary '-' expects int, got bool
+[PASS] expected: TYPE ERROR
+
+=== tests/mine/07_no_chained_comparison.ml
+# Comparisons do not chain
+# expect ast: PARSE ERROR at 3:7
+1 < 2 < 3
+
+$ python3 minilang.py ast tests/mine/07_no_chained_comparison.ml
+PARSE ERROR at 3:7: expected eof
+[PASS] expected: PARSE ERROR at 3:7
+
+=== tests/mine/08_dynamic_bool_operand.ml
+# Dynamic scoping: x is a bool when f runs
+# expect check: OK
+# expect static: 2
+# expect dynamic: RUNTIME ERROR
+let x = 1 in
+let fun f(n) = n + x in
+let x = true in
+f(1)
+
+$ python3 minilang.py check tests/mine/08_dynamic_bool_operand.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/08_dynamic_bool_operand.ml --scope=static
+2
+[PASS] expected: 2
+
+$ python3 minilang.py run tests/mine/08_dynamic_bool_operand.ml --scope=dynamic
+RUNTIME ERROR: operator '+' expects int, got bool
+[PASS] expected: RUNTIME ERROR
+
+=== tests/mine/09_dynamic_not_function.ml
+# Dynamic scoping: g is an int when f runs
+# expect check: OK
+# expect static: 1
+# expect dynamic: RUNTIME ERROR
+let fun g(n) = n in
+let fun f(n) = g(n) in
+let g = 5 in
+f(1)
+
+$ python3 minilang.py check tests/mine/09_dynamic_not_function.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/09_dynamic_not_function.ml --scope=static
+1
+[PASS] expected: 1
+
+$ python3 minilang.py run tests/mine/09_dynamic_not_function.ml --scope=dynamic
+RUNTIME ERROR: 'g' is not a function
+[PASS] expected: RUNTIME ERROR
+
+=== tests/mine/10_dynamic_recursion.ml
+# The inner f calls the outer f (static) or itself forever (dynamic)
+# expect check: OK
+# expect static: 1
+# expect dynamic: RUNTIME ERROR
+let fun f(n) = n in
+let fun f(n) = f(n) in
+f(1)
+
+$ python3 minilang.py check tests/mine/10_dynamic_recursion.ml
+OK
+[PASS] expected: OK
+
+$ python3 minilang.py run tests/mine/10_dynamic_recursion.ml --scope=static
+1
+[PASS] expected: 1
+
+$ python3 minilang.py run tests/mine/10_dynamic_recursion.ml --scope=dynamic
+RUNTIME ERROR: recursion too deep
+[PASS] expected: RUNTIME ERROR
+
+=== tests/public/01_arithmetic.ml
 # Precedence of + - * / and a single ^
 # expect ast: (- (+ 1 (* 2 (^ 3 2))) (/ 8 4))
 # expect check: OK
@@ -6,23 +204,23 @@
 # expect dynamic: 17
 1 + 2 * 3 ^ 2 - 8 / 4
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py ast tests\public\01_arithmetic.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: (- (+ 1 (* 2 (^ 3 2))) (/ 8 4))
+$ python3 minilang.py ast tests/public/01_arithmetic.ml
+(- (+ 1 (* 2 (^ 3 2))) (/ 8 4))
+[PASS] expected: (- (+ 1 (* 2 (^ 3 2))) (/ 8 4))
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py check tests\public\01_arithmetic.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: OK
+$ python3 minilang.py check tests/public/01_arithmetic.ml
+OK
+[PASS] expected: OK
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py run tests\public\01_arithmetic.ml --scope=static
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: 17
+$ python3 minilang.py run tests/public/01_arithmetic.ml --scope=static
+17
+[PASS] expected: 17
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py run tests\public\01_arithmetic.ml --scope=dynamic
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: 17
+$ python3 minilang.py run tests/public/01_arithmetic.ml --scope=dynamic
+17
+[PASS] expected: 17
 
-=== tests\public\02_let_if.ml
+=== tests/public/02_let_if.ml
 # let, if, comparison and boolean operators
 # expect ast: (let x 5 (if (and (< x 10) (not (== x 3))) (* x 2) 0))
 # expect check: OK
@@ -31,23 +229,23 @@ NOT IMPLEMENTED: parser not implemented yet
 let x = 5 in
 if x < 10 and not (x == 3) then x * 2 else 0
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py ast tests\public\02_let_if.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: (let x 5 (if (and (< x 10) (not (== x 3))) (* x 2) 0))
+$ python3 minilang.py ast tests/public/02_let_if.ml
+(let x 5 (if (and (< x 10) (not (== x 3))) (* x 2) 0))
+[PASS] expected: (let x 5 (if (and (< x 10) (not (== x 3))) (* x 2) 0))
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py check tests\public\02_let_if.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: OK
+$ python3 minilang.py check tests/public/02_let_if.ml
+OK
+[PASS] expected: OK
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py run tests\public\02_let_if.ml --scope=static
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: 10
+$ python3 minilang.py run tests/public/02_let_if.ml --scope=static
+10
+[PASS] expected: 10
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py run tests\public\02_let_if.ml --scope=dynamic
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: 10
+$ python3 minilang.py run tests/public/02_let_if.ml --scope=dynamic
+10
+[PASS] expected: 10
 
-=== tests\public\03_scoping.ml
+=== tests/public/03_scoping.ml
 # Static vs dynamic scoping (the example in the assignment brief)
 # expect ast: (let rate 3 (fun scale n (* n rate) (let rate 10 (if (and (< (call scale 2) 10) (not (== rate 0))) (+ (call scale 2) 1) 0))))
 # expect check: OK
@@ -60,43 +258,43 @@ if scale(2) < 10 and not (rate == 0)
 then scale(2) + 1
 else 0
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py ast tests\public\03_scoping.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: (let rate 3 (fun scale n (* n rate) (let rate 10 (if (and (< (call scale 2) 10) (not (== rate 0))) (+ (call scale 2) 1) 0))))
+$ python3 minilang.py ast tests/public/03_scoping.ml
+(let rate 3 (fun scale n (* n rate) (let rate 10 (if (and (< (call scale 2) 10) (not (== rate 0))) (+ (call scale 2) 1) 0))))
+[PASS] expected: (let rate 3 (fun scale n (* n rate) (let rate 10 (if (and (< (call scale 2) 10) (not (== rate 0))) (+ (call scale 2) 1) 0))))
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py check tests\public\03_scoping.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: OK
+$ python3 minilang.py check tests/public/03_scoping.ml
+OK
+[PASS] expected: OK
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py run tests\public\03_scoping.ml --scope=static
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: 7
+$ python3 minilang.py run tests/public/03_scoping.ml --scope=static
+7
+[PASS] expected: 7
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py run tests\public\03_scoping.ml --scope=dynamic
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: 0
+$ python3 minilang.py run tests/public/03_scoping.ml --scope=dynamic
+0
+[PASS] expected: 0
 
-=== tests\public\04_type_error.ml
+=== tests/public/04_type_error.ml
 # Branches of an if have different types
 # expect ast: (if (< 1 2) 3 false)
 # expect check: TYPE ERROR
 if 1 < 2 then 3 else false
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py ast tests\public\04_type_error.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: (if (< 1 2) 3 false)
+$ python3 minilang.py ast tests/public/04_type_error.ml
+(if (< 1 2) 3 false)
+[PASS] expected: (if (< 1 2) 3 false)
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py check tests\public\04_type_error.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: TYPE ERROR
+$ python3 minilang.py check tests/public/04_type_error.ml
+TYPE ERROR: if branches have different types: int and bool
+[PASS] expected: TYPE ERROR
 
-=== tests\public\05_parse_error.ml
+=== tests/public/05_parse_error.ml
 # Missing 'in' after the let binding
 # expect ast: PARSE ERROR at 3:11
 let x = 3 x + 1
 
-$ C:\Users\USER\AppData\Local\Programs\Python\Python315\python.exe minilang.py ast tests\public\05_parse_error.ml
-NOT IMPLEMENTED: parser not implemented yet
-[FAIL] expected: PARSE ERROR at 3:11
+$ python3 minilang.py ast tests/public/05_parse_error.ml
+PARSE ERROR at 3:11: expected in
+[PASS] expected: PARSE ERROR at 3:11
 
-0/15 passed
+45/45 passed
